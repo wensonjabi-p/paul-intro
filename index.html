@@ -170,6 +170,16 @@
   }
   .sky-btn-ghost:hover { background: rgba(232,229,221,0.1); border-color: var(--muted); }
 
+  /* The text controls offer the same words without replacing the sky. */
+  .sky-word-list { padding: 0 5vw 20px; max-width: 1100px; width: 100%; margin: 0 auto; color: var(--muted); font-size: 14px; }
+  .sky-word-list summary { cursor: pointer; width: fit-content; min-height: 32px; padding: 4px; }
+  .sky-word-list summary:hover, .sky-word-list a { color: var(--accent); }
+  .sky-word-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; list-style: none; }
+  .sky-word-option { padding: 4px 10px; border: 1px solid var(--line); background: var(--bg-soft); color: var(--ink); border-radius: 12px; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+  .sky-word-option[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .sky-word-list :focus-visible, #synthesis:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #sky-word-status { display: inline; margin-inline-end: 8px; }
+
   /* ---------- SYNTHESIS ---------- */
   .synthesis { padding: 0 5vw 8vh; max-width: 1100px; margin: 0 auto; width: 100%; }
   .synth-empty { color: var(--faint); font-size: 14px; border-top: 1px solid var(--line); padding-top: 28px; }
@@ -583,9 +593,9 @@
     <div style="display:flex; align-items:center; gap:16px;">
       <div id="p-places"></div>
       <div class="lang-toggle" id="lang-toggle">
-        <button data-lang="ko" class="lang-btn">KO</button>
-        <button data-lang="en" class="lang-btn">EN</button>
-        <button data-lang="zh" class="lang-btn">中</button>
+        <button type="button" data-lang="ko" class="lang-btn" lang="ko" aria-label="한국어" aria-pressed="true">KO</button>
+        <button type="button" data-lang="en" class="lang-btn" lang="en" aria-label="English" aria-pressed="false">EN</button>
+        <button type="button" data-lang="zh" class="lang-btn" lang="zh-Hans" aria-label="简体中文" aria-pressed="false">中</button>
       </div>
       <a href="interview.html" id="p-app-back" style="display:none; color:var(--faint); font-size:11px; letter-spacing:0.06em; text-decoration:none; border:1px solid var(--line); padding:4px 10px; border-radius:12px;">← 앱으로</a>
     </div>
@@ -613,10 +623,16 @@
     </div>
   </div>
   <div class="constellation-wrap">
-    <canvas id="sky"></canvas>
+    <canvas id="sky" aria-hidden="true"></canvas>
   </div>
+  <details class="sky-word-list" hidden>
+    <summary id="sky-word-summary"></summary>
+    <ul id="sky-word-options" class="sky-word-options" aria-labelledby="sky-word-summary"></ul>
+    <span id="sky-word-status" role="status"></span>
+    <a href="#synthesis" id="sky-read-story" hidden></a>
+  </details>
 
-  <div class="synthesis" id="synthesis"></div>
+  <div class="synthesis" id="synthesis" tabindex="-1"></div>
   <div class="card-maker" id="card-maker" style="display:none;"></div>
 </section>
 
@@ -694,6 +710,8 @@
     ko: {
       legend: { core: '나', place: '나를 바꾼 장소', associative: '관심어', wildcard: '엉뚱한 갈고리' },
       skyHint: '단어를 클릭하세요', skyHintK: '(하나면 이야기, 두셋이면 그 조합)',
+      skyWords: '단어 목록으로 고르기', skyReadStory: '이야기로 이동',
+      skySelectionCount: n => '선택한 단어: ' + n + '개 (최대 3개)',
       skyReset: '↻ 다른 단어 보기',
       skyDeselect: '✕ 선택 취소',
       skyAutoDeselected: name => '"' + name + '" 선택이 해제됐어요 (최대 3개까지)',
@@ -776,6 +794,8 @@
     en: {
       legend: { core: 'Me', place: 'Places That Changed Me', associative: 'Related Words', wildcard: 'Odd Hooks' },
       skyHint: 'Click a word', skyHintK: '(one for a story, two or three for a combination)',
+      skyWords: 'Choose from a list of words', skyReadStory: 'Go to the story',
+      skySelectionCount: n => n + ' of 3 words selected',
       skyReset: '↻ Show other words',
       skyDeselect: '✕ Clear selection',
       skyAutoDeselected: name => '"' + name + '" was deselected (max 3 at a time)',
@@ -860,6 +880,8 @@
     zh: {
       legend: { core: '我', place: '改变我的地方', associative: '关联词', wildcard: '奇怪的钩子' },
       skyHint: '点击一个词', skyHintK: '（一个是故事，两三个是组合）',
+      skyWords: '从词语列表中选择', skyReadStory: '查看故事',
+      skySelectionCount: n => '已选 ' + n + ' 个词（最多 3 个）',
       skyReset: '↻ 换一批词',
       skyDeselect: '✕ 取消选择',
       skyAutoDeselected: name => '"' + name + '" 已取消选择(最多同时选 3 个)',
@@ -1000,7 +1022,12 @@
     document.getElementById('share-wechat-label').textContent = u.shareWechat;
     document.getElementById('share-copy-label').textContent = u.shareCopy;
 
-    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === LANG));
+    document.documentElement.lang = LANG === 'zh' ? 'zh-Hans' : LANG;
+    document.querySelectorAll('.lang-btn').forEach(b => {
+      const isCurrent = b.dataset.lang === LANG;
+      b.classList.toggle('active', isCurrent);
+      b.setAttribute('aria-pressed', String(isCurrent));
+    });
   }
 
   const LS_KEY = 'paul-intro-user-v2';
@@ -1185,9 +1212,59 @@
     wildcard:    { size: 15, alpha: 0.55, color: '237,235,230', drift: 0.11 },
   };
 
+  const wordOptions = document.getElementById('sky-word-options');
+  const wordStatus = document.getElementById('sky-word-status');
+  const storyJump = document.getElementById('sky-read-story');
+
+  function updateWordSelection() {
+    for (const button of wordOptions.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(state.selected.includes(button.dataset.wordId)));
+    }
+    const status = UI[LANG].skySelectionCount(state.selected.length);
+    if (wordStatus.textContent !== status) wordStatus.textContent = status;
+    storyJump.hidden = !state.selected.length;
+  }
+
+  function updateWordOptions(visible) {
+    const u = UI[LANG];
+    document.getElementById('sky-word-summary').textContent = u.skyWords;
+    storyJump.textContent = u.skyReadStory;
+    const existing = Array.from(wordOptions.querySelectorAll('button'));
+    if (existing.length === visible.length && visible.every((n, i) => existing[i].dataset.wordId === n.id)) {
+      visible.forEach((n, i) => { existing[i].textContent = n.label; });
+    } else {
+      const hadFocus = wordOptions.contains(document.activeElement);
+      const focusedId = hadFocus ? document.activeElement.dataset.wordId : null;
+      let nextFocus;
+      const options = visible.map(n => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'sky-word-option';
+        button.dataset.wordId = n.id;
+        button.textContent = n.label;
+        if (n.id === focusedId) nextFocus = button;
+        item.append(button);
+        return item;
+      });
+      wordOptions.replaceChildren(...options);
+      if (hadFocus) (nextFocus || document.getElementById('sky-word-summary')).focus();
+    }
+    wordOptions.closest('details').hidden = !visible.length;
+    updateWordSelection();
+  }
+
+  wordOptions.addEventListener('click', e => {
+    const button = e.target.closest('button[data-word-id]');
+    if (button) toggleSelect(button.dataset.wordId);
+  });
+  // The native fragment link also provides a normal keyboard navigation target.
+  storyJump.addEventListener('click', () => document.getElementById('synthesis').focus({ preventScroll: true }));
+
   function initParticles() {
     const prev = particles;
     const visible = state.visibleIds.map(nodeById).filter(Boolean);
+    updateWordOptions(visible);
     particles = visible.map(n => {
       const ex = prev.find(p => p.id === n.id);
       if (ex) { ex.label = n.label; ex.type = n.type; return ex; }
@@ -1897,6 +1974,7 @@
     // 세부수정 패널은 이제 #synthesis.innerHTML 안에서 함께 그려지는 인라인 패널이라, 여기서
     // 통째로 다시 그려지면서 자연히 사라진다 — 예전처럼 별도로 닫아줄 필요가 없다.
     const el = document.getElementById('synthesis');
+    updateWordSelection();
     document.getElementById('sky-hint').style.opacity = state.selected.length ? '0' : '1';
     document.getElementById('sky-deselect').style.display = state.selected.length ? 'inline-block' : 'none';
     // 예전엔 선택이 바뀔 때마다 카드메이커를 무조건 닫아서, 별 하나만 잘못 눌러도 쌓아둔 카드가
